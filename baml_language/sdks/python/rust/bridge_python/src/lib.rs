@@ -8,6 +8,7 @@ mod errors;
 mod media;
 mod py_handle;
 pub mod runtime;
+mod stream;
 pub mod types;
 
 use pyo3::{
@@ -41,6 +42,7 @@ fn baml_py(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_wrapped(wrap_pyfunction!(py_handle::_seed_generic_media_handle))?;
     m.add_class::<runtime::BamlRuntime>()?;
     media::register(m)?;
+    stream::register(m)?;
     m.add_class::<types::FunctionResult>()?;
     m.add_class::<types::HostSpanManager>()?;
     m.add_class::<types::collector::Collector>()?;

@@ -94,8 +94,57 @@ def main() -> int:
     # base classes are defined before subclasses.
     _fix_exception_ordering(stub_flat)
 
+    # `BamlStream` is the user-facing alias for `baml.llm.Stream<T, S>`.
+    # The runtime PyO3 type is non-generic (T/S are erased on the Python
+    # side — 21b §"Out of scope"), but codegen still emits
+    # `Stream[X, Y]` annotations. Patch the stub to declare BamlStream
+    # as `typing.Generic[T, S]` so static checkers accept the
+    # subscription.
+    _make_baml_stream_generic(stub_flat)
+
     print(f"Generated {stub_flat}")
     return 0
+
+
+def _make_baml_stream_generic(pyi_path: Path) -> None:
+    """Rewrite the stub's `class BamlStream:` line to inherit from
+    `typing.Generic[_BamlStreamT, _BamlStreamS]`, and inject the TypeVar
+    declarations once at the top of the file.
+
+    pyo3-stub-gen has no syntax for declaring a Rust type as Generic on
+    the Python side; the runtime is intentionally not generic, so this
+    is a static-checker-only shim.
+    """
+    import re
+
+    content = pyi_path.read_text()
+
+    new_content, n = re.subn(
+        r"^class BamlStream:$",
+        "class BamlStream(typing.Generic[_BamlStreamT, _BamlStreamS]):",
+        content,
+        count=1,
+        flags=re.MULTILINE,
+    )
+    if n == 0:
+        return
+
+    typevar_block = (
+        "_BamlStreamT = typing.TypeVar(\"_BamlStreamT\")\n"
+        "_BamlStreamS = typing.TypeVar(\"_BamlStreamS\")\n"
+    )
+    if "_BamlStreamT = typing.TypeVar" not in new_content:
+        # Insert after the first import-block (after the last `import` line).
+        m = re.search(r"^(import [^\n]+\n(?:import [^\n]+\n)*)", new_content, re.MULTILINE)
+        if m:
+            insert_at = m.end()
+            new_content = (
+                new_content[:insert_at] + "\n" + typevar_block + new_content[insert_at:]
+            )
+        else:
+            new_content = typevar_block + "\n" + new_content
+
+    pyi_path.write_text(new_content)
 
 
 def _fix_exception_ordering(pyi_path: Path) -> None:

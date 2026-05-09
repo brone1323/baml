@@ -438,18 +438,26 @@ fn render_class_bases(generic_params: &[String]) -> String {
     }
 }
 
-/// If `c` is one of the four `baml.media.{Image,Video,Audio,Pdf}` stdlib
-/// classes, return the corresponding Rust `PyO3` class name (`BamlImage`,
-/// `BamlVideo`, …). 15b §lines 14-19 specify these as re-exports of
+/// If `c` is one of the stdlib classes that codegen emits as a one-line
+/// re-export of a hand-written PyO3 type, return the Rust class name.
+///
+/// `baml.media.{Image,Video,Audio,Pdf}` (15b §lines 14-19): re-exports of
 /// `PyO3` types holding `Arc<MediaValue>` directly; the regular Pydantic
-/// shell is suppressed for them. Hardcoded list rather than an IR
-/// flag — out of scope per 15d.
+/// shell is suppressed for them. Hardcoded list rather than an IR flag —
+/// out of scope per 15d.
+///
+/// `baml.llm.Stream` (21b §"Phase 3"): first generic class to use this
+/// mechanism. Type parameters `<T, S>` are erased at the Python re-export
+/// — `BamlStream` is not generic in the static-checker sense. Future
+/// generic re-exports will need to think about how `T` / `S` interact
+/// with PyO3's type machinery.
 fn media_reexport_rust_name(c: &crate::emit::class::PyClass) -> Option<&'static str> {
     match c.source.to_string().as_str() {
         "baml.media.Image" => Some("BamlImage"),
         "baml.media.Video" => Some("BamlVideo"),
         "baml.media.Audio" => Some("BamlAudio"),
         "baml.media.Pdf" => Some("BamlPdf"),
+        "baml.llm.Stream" => Some("BamlStream"),
         _ => None,
     }
 }

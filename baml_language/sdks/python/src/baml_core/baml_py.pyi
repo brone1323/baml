@@ -3,6 +3,9 @@
 
 import builtins
 import typing
+
+_BamlStreamT = typing.TypeVar("_BamlStreamT")
+_BamlStreamS = typing.TypeVar("_BamlStreamS")
 __all__ = [
     "AbortController",
     "BamlAudio",
@@ -14,6 +17,7 @@ __all__ = [
     "BamlPdf",
     "BamlPyHandle",
     "BamlRuntime",
+    "BamlStream",
     "BamlVideo",
     "Collector",
     "FunctionLog",
@@ -185,6 +189,38 @@ class BamlRuntime:
     def call_function_sync(self, function_name: str, args_proto: bytes, ctx: typing.Optional["HostSpanManager"] = None, collectors: typing.Optional[typing.Sequence["Collector"]] = None, abort_controller: typing.Optional["AbortController"] = None) -> bytes:
         r"""
         Call a BAML function synchronously (blocking).
+        """
+
+@typing.final
+class BamlStream(typing.Generic[_BamlStreamT, _BamlStreamS]):
+    def next(self) -> typing.Any: ...
+    def next_async(self) -> typing.Any: ...
+    def final(self) -> typing.Any: ...
+    def final_async(self) -> typing.Any: ...
+    @classmethod
+    def _from_pyhandle(cls, pyhandle: BamlPyHandle) -> BamlStream:
+        r"""
+        Internal: build a `BamlStream` from a `BamlPyHandle`. Used by
+        `_decode_handle`. Validates the handle type tag matches `ADT_STREAM`.
+        """
+    def _to_pyhandle(self) -> BamlPyHandle:
+        r"""
+        Internal: expose the inner `BamlPyHandle` for inbound encode.
+        """
+    @classmethod
+    def __get_pydantic_core_schema__(cls, _source_type: typing.Any, _handler: typing.Any) -> typing.Any:
+        r"""
+        Pydantic v2 hook so user models can declare `BamlStream`-typed fields.
+        """
+    @classmethod
+    def __class_getitem__(cls, _params: typing.Any) -> type:
+        r"""
+        Subscript hook: `BamlStream[T, S]` is a no-op at runtime — the
+        type parameters are erased on the Python side. Codegen still
+        emits `Stream[X, Y]` annotations (21b §"Out of scope": type-
+        parameter erasure UX), so this prevents `TypeError: 'type' object
+        is not subscriptable` when generated `__init__.py` modules
+        evaluate those annotations at import time.
         """
 
 @typing.final
@@ -440,7 +476,7 @@ def get_runtime() -> BamlRuntime:
     Return the process-global `BamlRuntime`, or raise `BamlError` if
     `BamlRuntime.initialize_runtime(...)` has not been called yet.
     
-    Used by the pure-Python factories in `baml.baml_core` so generated
+    Used by the pure-Python factories in `baml_core` so generated
     leaves don't have to thread a runtime reference through every call
     site.
     """
